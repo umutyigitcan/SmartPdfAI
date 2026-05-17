@@ -6,3 +6,7 @@ __pycache__/
 generated_pdfs/
 .idea/
 .DS_Store
+
+# Generated PDF files
+*.pdf
+generated_pdfs/
