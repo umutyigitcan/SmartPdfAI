@@ -4,7 +4,7 @@ from textwrap import dedent
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import Response
 from pydantic import BaseModel
 
 from pdf_generator import PDFRequest, Section, generate_pdf
@@ -15,8 +15,8 @@ os.makedirs(OUTPUT_DIR, exist_ok=True)
 
 
 app = FastAPI(
-    title="SmartPdfAI – Proposal PDF Backend",
-    description="Job post and project inputs to structured proposal PDF backend",
+    title="SmartPDFAI – Proposal PDF Backend",
+    description="Job post and project inputs to structured proposal PDF",
     version="1.0.0",
 )
 
@@ -42,86 +42,101 @@ class JobProposalRequest(BaseModel):
     extra_notes: str | None = None
 
 
+def clean_text_for_pdf(text: str) -> str:
+    """
+    ReportLab Paragraph bazı HTML karakterlerine hassas.
+    Bu yüzden metni güvenli hale getiriyoruz.
+    """
+    return (
+        text.replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace("\n", "<br/>")
+    )
+
+
 def build_proposal_pdf_request(data: JobProposalRequest) -> PDFRequest:
+    safe_job_post = clean_text_for_pdf(data.job_post_text)
+    safe_value_points = clean_text_for_pdf(data.value_points)
+    safe_extra_notes = clean_text_for_pdf(data.extra_notes) if data.extra_notes else None
+
     intro = dedent(
         f"""
         Hi {data.client_name},
 
         Thank you for posting the "{data.project_title}" opportunity. After carefully reviewing your job post,
-        I'd love to help you build a reliable and scalable solution that fits your workflow instead of adding extra complexity.
+        I would like to help you build a reliable and scalable solution that fits your workflow
+        instead of adding unnecessary complexity.
         """
     ).strip()
 
     understanding = dedent(
         f"""
-        Based on your job description, you are looking for a developer who can:
-        - Understand your business context, not just the tech stack,
-        - Implement a clean and maintainable solution,
-        - Communicate clearly and deliver on time.
+        Based on your job description, you are looking for a developer who can:<br/>
+        - Understand your business context, not just the technical stack,<br/>
+        - Implement a clean and maintainable solution,<br/>
+        - Communicate clearly and deliver on time.<br/><br/>
 
-        Below is a summary of how I understand your needs from the job post:
-
-        <i>Job Post Summary:</i><br/>
-        {data.job_post_text}
+        <b>Job Post Summary:</b><br/>
+        {safe_job_post}
         """
     ).strip()
 
     solution = dedent(
         f"""
-        My approach would be to design the system with a clear separation of concerns and predictable behavior.
+        My approach would be to design the system with clear structure, predictable behavior,
+        and maintainable code.<br/><br/>
 
-        At a high level, I would:
-        - Analyze the exact business rules and required user flows,
-        - Design a modular backend architecture using: {data.tech_stack},
-        - Implement robust error handling, logging, and configuration,
-        - Make the system easy to extend later,
-        - Provide concise documentation so your team can understand and maintain it.
+        At a high level, I would:<br/>
+        - Analyze the exact business rules and required user flows,<br/>
+        - Design a modular backend architecture using: {data.tech_stack},<br/>
+        - Implement validation, error handling, and clean API responses,<br/>
+        - Make the system easy to extend later,<br/>
+        - Provide concise documentation for handover.
         """
     ).strip()
 
     deliverables = dedent(
         """
-        The main deliverables for this project would include:
+        The main deliverables for this project would include:<br/><br/>
 
-        - Fully working backend for the requested features,
-        - Clear API endpoints with example requests and responses,
-        - Basic deployment and environment setup instructions,
-        - Short walkthrough documentation,
-        - Optional handover call to explain the system.
+        - Fully working backend for the requested features,<br/>
+        - Clear API endpoints with example requests and responses,<br/>
+        - Basic deployment and environment setup instructions,<br/>
+        - Clean project structure,<br/>
+        - Optional short walkthrough for handover.
         """
     ).strip()
 
     timeline_budget = dedent(
         f"""
-        Estimated timeline for this project: <b>{data.timeline}</b>.
+        Estimated timeline for this project: <b>{data.timeline}</b>.<br/><br/>
 
-        Proposed budget range: <b>{data.budget}</b>.
+        Proposed budget range: <b>{data.budget}</b>.<br/><br/>
 
-        These estimates are based on the information currently available. If we refine the scope together,
-        I can adjust and finalize the estimate more precisely.
+        These estimates are based on the information currently available. After clarifying the final scope,
+        the timeline and budget can be adjusted more precisely.
         """
     ).strip()
 
     why_me = dedent(
         f"""
-        Why work with me:
+        Why work with me:<br/><br/>
 
-        - I focus on building systems that are practical, maintainable, and predictable.
-        - I value clear communication and quick feedback loops.
-        - I document what I build so the project is not a black box.
-        - I am comfortable owning both technical details and solution design.
+        - I focus on building practical and maintainable systems.<br/>
+        - I value clear communication and fast feedback loops.<br/>
+        - I document what I build so the project is easy to understand later.<br/>
+        - I can handle both backend implementation and solution design.<br/><br/>
 
-        My value proposition for you:
-        {data.value_points}
+        <b>Value points:</b><br/>
+        {safe_value_points}
         """
     ).strip()
 
     closing = dedent(
         f"""
-        If this approach sounds aligned with what you're looking for, I'd be happy to:
-        - Clarify the requirements,
-        - Review any existing code or architecture,
-        - Suggest a step-by-step implementation plan.
+        If this approach sounds aligned with what you are looking for, I would be happy to discuss
+        the requirements and suggest a clear implementation plan.<br/><br/>
 
         Best regards,<br/>
         {data.freelancer_name}
@@ -138,20 +153,20 @@ def build_proposal_pdf_request(data: JobProposalRequest) -> PDFRequest:
         Section(heading="Next Steps", body=closing),
     ]
 
-    if data.extra_notes:
+    if safe_extra_notes:
         sections.append(
             Section(
                 heading="Additional Notes",
-                body=data.extra_notes.strip(),
+                body=safe_extra_notes,
             )
         )
 
     return PDFRequest(
         title=f"{data.project_title} – Project Proposal",
-        subtitle="Prepared based on your job post",
+        subtitle="Prepared based on the project details",
         client_name=data.client_name,
         sections=sections,
-        footer=f"Prepared by {data.freelancer_name} – SmartPdfAI Proposal Engine",
+        footer=f"Prepared by {data.freelancer_name} – SmartPDFAI Proposal Engine",
     )
 
 
@@ -164,15 +179,21 @@ async def create_proposal_pdf(request: JobProposalRequest):
         pdf_data = build_proposal_pdf_request(request)
         generate_pdf(pdf_data, filename)
 
-        return FileResponse(
-            path=filename,
+        with open(filename, "rb") as pdf_file:
+            pdf_bytes = pdf_file.read()
+
+        return Response(
+            content=pdf_bytes,
             media_type="application/pdf",
-            filename="proposal.pdf",
+            headers={
+                "Content-Disposition": 'attachment; filename="proposal.pdf"'
+            },
         )
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"PDF generation failed: {exc}")
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"PDF oluşturulurken hata: {e}")
 
 
 @app.get("/")
 async def root():
-    return {"message": "SmartPdfAI Proposal Backend is running"}
+    return {"message": "SmartPDFAI Proposal Backend is running"}
