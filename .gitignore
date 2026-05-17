@@ -1,0 +1,8 @@
+.venv/
+venv/
+__pycache__/
+*.pyc
+.env
+generated_pdfs/
+.idea/
+.DS_Store
